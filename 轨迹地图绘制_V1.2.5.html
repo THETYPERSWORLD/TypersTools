@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NMEA-0183 GGA数据轨迹可视化</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+            color: #333;
+            line-height: 1.6;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1rem;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .content {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        
+        .input-panel {
+            flex: 1;
+            min-width: 300px;
+            padding: 25px;
+            background: #f8f9fa;
+        }
+        
+        .map-container {
+            flex: 2;
+            min-width: 500px;
+            height: 100vh;
+            position: relative;
+        }
+        
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+        
+        h2 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #3498db;
+			font-size: 1.2rem;
+        }
+        
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 13px;
+            resize: vertical;
+            margin-bottom: 15px;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: #3498db;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #2980b9;
+        }
+        
+        .btn-secondary {
+            background: #e74c3c;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            background: #c0392b;
+        }
+        
+        .btn-success {
+            background: #2ecc71;
+            color: white;
+        }
+        
+        .btn-success:hover {
+            background: #27ae60;
+        }
+        
+        .file-input {
+            margin-bottom: 15px;
+        }
+        
+        .info-panel {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-top: 15px;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .stat-card {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border-left: 3px solid #3498db;
+        }
+        
+        .stat-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: white;
+            padding: 12px;
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        
+        .legend-color {
+            width: 14px;
+            height: 8px;
+            margin-right: 6px;
+            border-radius: 2px;
+        }
+        
+        .map-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .map-btn {
+            background: white;
+            border: none;
+            border-radius: 4px;
+            padding: 8px 12px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .coordinate-info {
+            margin-top: 10px;
+            padding: 10px;
+            background: #e8f4fc;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        
+        /* 全屏样式 */
+        body.fullscreen {
+            padding: 0;
+        }
+        
+        body.fullscreen .container {
+            max-width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        body.fullscreen .header {
+            display: none;
+        }
+        
+        body.fullscreen .content {
+            flex: 1;
+            border-radius: 0;
+            flex-direction: column;
+        }
+        
+        body.fullscreen .input-panel {
+            display: none;
+        }
+        
+        body.fullscreen .map-container {
+            flex: 1;
+            min-width: 100%;
+            height: 100%;
+        }
+        
+        /* 进度条样式 */
+        .progress-container {
+            width: 100%;
+            background-color: #f0f0f0;
+            border-radius: 4px;
+            margin: 10px 0;
+            display: none;
+        }
+        
+        .progress-bar {
+            width: 0%;
+            height: 20px;
+            background-color: #3498db;
+            border-radius: 4px;
+            transition: width 0.3s ease;
+            text-align: center;
+            color: white;
+            line-height: 20px;
+            font-size: 12px;
+        }
+        
+        /* 性能信息样式 */
+        .performance-info {
+            margin-top: 10px;
+            padding: 10px;
+            background: #fff3cd;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            border-left: 4px solid #ffc107;
+        }
+        
+        /* 起点终点标记样式 */
+        .start-marker {
+            background-color: #e74c3c;
+            border: 3px solid white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        
+        .end-marker {
+            background-color: #2ecc71;
+            border: 3px solid white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        
+        .marker-label {
+            position: absolute;
+            background: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            transform: translateY(-100%);
+        }
+        
+        .error-info {
+            margin-top: 10px;
+            padding: 10px;
+            background: #f8d7da;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            border-left: 4px solid #dc3545;
+            display: none;
+        }
+
+        /* 坐标点详情表格样式优化 */
+        .coordinates-detail-container {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+            margin-top: 20px;
+            margin-left: -20px;  /* 向左延伸抵消容器的padding */
+            margin-right: -20px;  /* 向右延伸抵消容器的padding */
+            width: calc(100% + 40px);  /* 增加宽度抵消负边距 */
+            overflow: hidden;
+            border: 1px solid #e0e0e0;
+            animation: slideUp 0.3s ease;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .coordinates-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .coordinates-header h3 {
+            margin: 0;
+            font-size: 1.2rem;
+            font-weight: 500;
+        }
+        
+        .close-table-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            font-size: 24px;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            padding: 0;
+            line-height: 1;
+        }
+        
+		        /* 可折叠表格样式 */
+        .coordinates-header {
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .coordinates-header:hover {
+            background: linear-gradient(135deg, #7a8eea 0%, #865bb2 100%);
+        }
+        
+        .toggle-icon {
+            font-size: 16px;
+            transition: transform 0.3s;
+        }
+        
+        .toggle-icon.collapsed {
+            transform: rotate(-90deg);
+        }
+        
+        .table-wrapper {
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 0 15px 15px 15px;
+            transition: all 0.3s ease;
+        }
+        
+        .table-wrapper.collapsed {
+            max-height: 0;
+            padding: 0 15px;
+            overflow: hidden;
+        }
+		
+		
+        .close-table-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+        
+        .table-wrapper {
+            max-height: 500px;
+            overflow-y: auto;
+            padding: 0 15px 15px 15px;
+        }
+        
+        .coordinates-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.9rem;
+            margin-top: 15px;
+        }
+        
+        .coordinates-table th {
+            background: #f8f9fa;
+            color: #495057;
+            font-weight: 600;
+            padding: 12px 10px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            border-bottom: 2px solid #dee2e6;
+            white-space: nowrap;
+        }
+        
+        .coordinates-table td {
+            padding: 10px;
+            border-bottom: 1px solid #e9ecef;
+            color: #212529;
+        }
+        
+        .coordinates-table tbody tr:hover {
+            background-color: #f8f9fa;
+        }
+        
+        .coordinates-table td:first-child {
+            font-family: monospace;
+            font-weight: 500;
+        }
+        
+        .coordinates-table td:nth-child(2),
+        .coordinates-table td:nth-child(3) {
+            font-family: monospace;
+            color: #0d6efd;
+        }
+        
+        .coordinates-table td:nth-child(4) {
+            color: #198754;
+            font-weight: 500;
+        }
+        
+        .coordinates-table td:nth-child(5) {
+            color: #6f42c1;
+        }
+        
+        .coordinates-table td:nth-child(6) {
+            font-weight: 500;
+        }
+        
+        .coordinates-table td:nth-child(6)[style*="color: red;"] {
+            color: #dc3545 !important;
+            font-weight: 600;
+        }
+        
+        /* 全屏模式下表格样式调整 */
+        body.fullscreen .coordinates-detail-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 600px;
+            max-width: calc(100vw - 40px);
+            z-index: 2000;
+            margin-top: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>NMEA-0183 GGA数据轨迹可视化</h1>
+            <p>上传或输入GPS定位数据，在高德地图上绘制运动轨迹</p>
+        </div>
+        
+        <div class="content">
+            <div class="input-panel">
+                <h2>数据输入</h2>
+                
+                <div class="file-input">
+                    <input type="file" id="fileInput" accept=".txt,.nmea,.log,.gga">
+                    <p style="margin-top: 10px; font-size: 0.9rem; color: #666;">
+                        支持的文件类型: .txt, .nmea, .log, .gga
+                    </p>
+                </div>
+                
+                <p>输入NMEA-0183 GGA格式数据：</p>
+                <textarea id="nmeaData" placeholder="在此粘贴NMEA-0183 GGA格式数据，例如：
+$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47
+$GNGGA,123520,4807.039,N,01131.001,E,1,08,0.9,545.5,M,46.9,M,,*48"></textarea>
+                
+                <div class="progress-container" id="progressContainer">
+                    <div class="progress-bar" id="progressBar">0%</div>
+                </div>
+                
+                <div class="error-info" id="errorInfo">
+                    <strong>数据质量警告：</strong>检测到未定位数据点，已自动过滤
+                </div>
+                
+                <div class="btn-group">
+                    <button id="plotBtn" class="btn-primary">绘制轨迹</button>
+                    <button id="clearBtn" class="btn-secondary">清除地图</button>
+                    <button id="sampleBtn" class="btn-success">加载示例</button>
+                </div>
+                
+                <div class="performance-info">
+                    <p><strong>性能优化：</strong>支持大文件处理，使用后台线程解析，避免界面卡顿</p>
+                    <p><strong>建议：</strong>对于超过10MB的文件，建议使用高性能设备</p>
+                </div>
+                
+                <div class="coordinate-info">
+                    <p><strong>坐标系说明：</strong>自动将WGS-84坐标转换为GCJ-02坐标系（高德地图使用）</p>
+                    <p><strong>支持的帧头：</strong> GPGGA, GNGGA, BDGGA, GLGGA, GAGGA</p>
+                    <p><strong>异常数据处理：</strong>自动过滤未定位数据点，确保轨迹连续性</p>
+                </div>
+                
+                <div class="info-panel">
+                    <h2>轨迹信息</h2>
+                    
+                    <div class="stats">
+                        <div class="stat-card">
+                            <div class="stat-value" id="pointCount">0</div>
+                            <div>有效坐标点</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="distance">0 km</div>
+                            <div>轨迹长度</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="duration">0</div>
+                            <div>记录时长</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="invalidCount">0</div>
+                            <div>无效数据点</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="map-container">
+                <div id="map"></div>
+                
+                <div class="map-controls">
+                    <button id="toggleSatellite" class="map-btn">卫星图</button>
+                    <button id="toggleStreet" class="map-btn">街道图</button>
+                    <button id="fitBounds" class="map-btn">全景视图</button>
+                    <button id="fullscreenBtn" class="map-btn">全屏展示</button>
+                </div>
+                
+                <div class="legend">
+                    <h3>图例</h3>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #e74c3c;"></div>
+                        <span>轨迹起点</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #2ecc71;"></div>
+                        <span>轨迹终点</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #3498db;"></div>
+                        <span>轨迹线</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #ffc107;"></div>
+                        <span>无效数据段</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 坐标点详情表格 - 可折叠形式 -->
+            <div class="coordinates-detail-container" id="coordinatesTableContainer" style="display: none;">
+                <div class="coordinates-header" id="toggleTableBtn">
+                    <h3>坐标点详情</h3>
+                    <div class="toggle-icon" id="toggleIcon">▼</div>
+                </div>
+                <div class="table-wrapper" id="tableWrapper">
+                    <table class="coordinates-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>纬度</th>
+                                <th>经度</th>
+                                <th>海拔</th>
+                                <th>卫星系统</th>
+                                <th>定位状态</th>
+                            </tr>
+                        </thead>
+                        <tbody id="coordinatesBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script>
+        // 创建Web Worker来处理大文件
+        const createWorker = () => {
+            const workerCode = `
+                // WGS84转GCJ-02（高德地图坐标系）的转换函数
+                function wgs84ToGcj02(lng, lat) {
+                    const PI = 3.1415926535897932384626;
+                    const a = 6378245.0;
+                    const ee = 0.00669342162296594323;
+                    
+                    if (outOfChina(lng, lat)) {
+                        return [lng, lat];
+                    }
+                    
+                    let dLat = transformLat(lng - 105.0, lat - 35.0);
+                    let dLng = transformLng(lng - 105.0, lat - 35.0);
+                    const radLat = lat / 180.0 * PI;
+                    let magic = Math.sin(radLat);
+                    magic = 1 - ee * magic * magic;
+                    const sqrtMagic = Math.sqrt(magic);
+                    dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * PI);
+                    dLng = (dLng * 180.0) / (a / sqrtMagic * Math.cos(radLat) * PI);
+                    const mgLat = lat + dLat;
+                    const mgLng = lng + dLng;
+                    return [mgLng, mgLat];
+                }
+                
+                function outOfChina(lng, lat) {
+                    return (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271);
+                }
+                
+                function transformLat(x, y) {
+                    let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+                    ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+                    ret += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0;
+                    ret += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0;
+                    return ret;
+                }
+                
+                function transformLng(x, y) {
+                    let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+                    ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+                    ret += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0;
+                    ret += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0;
+                    return ret;
+                }
+
+                // 解析NMEA GGA数据
+                function parseNMEAGGA(nmeaString) {
+                    const supportedHeaders = ['GPGGA', 'GNGGA', 'BDGGA', 'GLGGA', 'GAGGA'];
+                    const header = nmeaString.substring(1, 6);
+                    
+                    if (!supportedHeaders.includes(header)) {
+                        return null;
+                    }
+                    
+                    const parts = nmeaString.split(',');
+                    if (parts.length < 15) return null;
+                    
+                    const time = parts[1];
+                    
+                    // 检查定位状态和坐标数据完整性
+                    const fixQuality = parseInt(parts[6]);
+                    const latitudeStr = parts[2];
+                    const longitudeStr = parts[4];
+                    
+                    // 检查是否为未定位数据（fixQuality为0或坐标为空）
+                    if (fixQuality === 0 || !latitudeStr || !longitudeStr || latitudeStr === '' || longitudeStr === '') {
+                        return {
+                            time: time,
+                            isValid: false,
+                            reason: '未定位或数据不完整'
+                        };
+                    }
+                    
+                    // 提取并转换纬度
+                    const latStr = parts[2];
+                    const latDir = parts[3];
+                    let latDeg = parseFloat(latStr.substring(0, 2));
+                    let latMin = parseFloat(latStr.substring(2));
+                    let latitude = latDeg + latMin / 60;
+                    if (latDir === 'S') latitude = -latitude;
+                    
+                    // 提取并转换经度
+                    const lonStr = parts[4];
+                    const lonDir = parts[5];
+                    let lonDeg = parseFloat(lonStr.substring(0, 3));
+                    let lonMin = parseFloat(lonStr.substring(3));
+                    let longitude = lonDeg + lonMin / 60;
+                    if (lonDir === 'W') longitude = -longitude;
+                    
+                    // 提取海拔
+                    const altitude = parseFloat(parts[9]) || 0;
+                    
+                    // 卫星系统类型
+                    let satelliteSystem = 'GPS';
+                    if (header === 'BDGGA') satelliteSystem = '北斗';
+                    else if (header === 'GLGGA') satelliteSystem = 'GLONASS';
+                    else if (header === 'GAGGA') satelliteSystem = 'Galileo';
+                    else if (header === 'GNGGA') satelliteSystem = '多系统';
+                    
+                    // 坐标转换
+                    const convertedCoord = wgs84ToGcj02(longitude, latitude);
+                    const convertedLat = convertedCoord[1];
+                    const convertedLng = convertedCoord[0];
+                    
+                    return {
+                        time: time,
+                        latitude: latitude,
+                        longitude: longitude,
+                        altitude: altitude,
+                        satelliteSystem: satelliteSystem,
+                        convertedLat: convertedLat,
+                        convertedLng: convertedLng,
+                        isValid: true,
+                        fixQuality: fixQuality
+                    };
+                }
+
+                // 处理文件数据
+                self.onmessage = function(e) {
+                    const { lines, chunkSize = 1000 } = e.data;
+                    const totalLines = lines.length;
+                    const validPointsData = [];
+                    const invalidPointsData = [];
+                    
+                    // 分块处理数据，避免阻塞
+                    function processChunk(startIndex) {
+                        const endIndex = Math.min(startIndex + chunkSize, totalLines);
+                        
+                        for (let i = startIndex; i < endIndex; i++) {
+                            const point = parseNMEAGGA(lines[i].trim());
+                            if (point) {
+                                if (point.isValid) {
+                                    validPointsData.push(point);
+                                } else {
+                                    invalidPointsData.push(point);
+                                }
+                            }
+                        }
+                        
+                        // 发送进度
+                        const progress = Math.round((endIndex / totalLines) * 100);
+                        self.postMessage({ 
+                            type: 'progress', 
+                            progress: progress,
+                            processed: endIndex,
+                            total: totalLines,
+                            validCount: validPointsData.length,
+                            invalidCount: invalidPointsData.length
+                        });
+                        
+                        // 继续处理下一个块或完成
+                        if (endIndex < totalLines) {
+                            setTimeout(() => processChunk(endIndex), 10);
+                        } else {
+                            self.postMessage({ 
+                                type: 'complete', 
+                                validPointsData: validPointsData,
+                                invalidPointsData: invalidPointsData
+                            });
+                        }
+                    }
+                    
+                    // 开始处理
+                    processChunk(0);
+                };
+            `;
+            
+            const blob = new Blob([workerCode], { type: 'application/javascript' });
+            return new Worker(URL.createObjectURL(blob));
+        };
+
+        // 初始化地图
+        const map = L.map('map', {
+            zoomControl: true,
+            maxZoom: 20,
+            minZoom: 3
+        }).setView([39.9042, 116.4074], 13);
+        
+		 // 添加比例尺
+        L.control.scale({
+            metric: true,      // 显示公制（米/公里）
+            imperial: false,   // 不显示英制（英尺/英里）
+            position: 'bottomleft',  // 位置：左下角
+            maxWidth: 200,      // 最大宽度
+            updateWhenIdle: true  // 地图移动结束后更新
+        }).addTo(map);
+		
+		
+        // 添加高德地图图层
+        const amapLayer = L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+            subdomains: ['1', '2', '3', '4'],
+            attribution: '&copy; <a href="https://ditu.amap.com/">高德地图</a>'
+        }).addTo(map);
+        
+        // 添加高德卫星图层
+        const amapSatelliteLayer = L.tileLayer('https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}', {
+            subdomains: ['1', '2', '3', '4'],
+            attribution: '&copy; <a href="https://ditu.amap.com/">高德地图</a>'
+        });
+        
+        // 存储轨迹数据
+        let trackPoints = [];
+        let trackLine = null;
+        let startMarker = null;
+        let endMarker = null;
+        let isFullscreen = false;
+        let worker = null;
+        
+        // 创建自定义标记
+        function createCustomMarker(color, label) {
+            return L.divIcon({
+                className: 'custom-marker',
+                html: `
+                    <div style="
+                        background-color: ${color}; 
+                        border: 3px solid white; 
+                        border-radius: 50%; 
+                        width: 20px; 
+                        height: 20px; 
+                        box-shadow: 0 0 10px rgba(0,0,0,0.5);
+                        position: relative;
+                    "></div>
+                    <div style="
+                        position: absolute;
+                        background: white;
+                        padding: 4px 8px;
+                        border-radius: 4px;
+                        font-size: 12px;
+                        font-weight: bold;
+                        white-space: nowrap;
+                        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+                        top: -30px;
+                        left: 50%;
+                        transform: translateX(-50%);
+                    ">${label}</div>
+                `,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+        }
+        
+        // 计算距离
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; // 地球半径（公里）
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = 
+                Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+        
+        // 计算总距离
+        function calculateTotalDistance(points) {
+            let total = 0;
+            for (let i = 1; i < points.length; i++) {
+                total += calculateDistance(
+                    points[i-1][0], points[i-1][1],
+                    points[i][0], points[i][1]
+                );
+            }
+            return total;
+        }
+        
+        // 计算记录时长
+        function calculateDuration(pointsData) {
+            if (pointsData.length < 2) return "0";
+            
+            const firstTime = pointsData[0].time;
+            const lastTime = pointsData[pointsData.length - 1].time;
+            
+            const firstHours = parseInt(firstTime.substring(0, 2));
+            const firstMinutes = parseInt(firstTime.substring(2, 4));
+            const firstSeconds = parseFloat(firstTime.substring(4));
+            
+            const lastHours = parseInt(lastTime.substring(0, 2));
+            const lastMinutes = parseInt(lastTime.substring(2, 4));
+            const lastSeconds = parseFloat(lastTime.substring(4));
+            
+            const totalFirstSeconds = firstHours * 3600 + firstMinutes * 60 + firstSeconds;
+            const totalLastSeconds = lastHours * 3600 + lastMinutes * 60 + lastSeconds;
+            
+            let diffSeconds = totalLastSeconds - totalFirstSeconds;
+            if (diffSeconds < 0) diffSeconds += 24 * 3600;
+            
+            const hours = Math.floor(diffSeconds / 3600);
+            const minutes = Math.floor((diffSeconds % 3600) / 60);
+            const seconds = Math.floor(diffSeconds % 60);
+            
+            return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+        
+        // 绘制轨迹
+        function plotTrack() {
+            const nmeaText = document.getElementById('nmeaData').value;
+            const lines = nmeaText.split('\n').filter(line => line.trim() !== '');
+            
+            if (lines.length === 0) return;
+            
+            // 清除之前的轨迹
+            clearMap();
+            
+            // 显示进度条
+            const progressContainer = document.getElementById('progressContainer');
+            const progressBar = document.getElementById('progressBar');
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '0%';
+            progressBar.textContent = '0%';
+            
+            // 隐藏错误信息
+            document.getElementById('errorInfo').style.display = 'none';
+            
+            // 创建Web Worker处理数据
+            if (worker) {
+                worker.terminate();
+            }
+            
+            worker = createWorker();
+            
+            worker.onmessage = function(e) {
+                const { type, progress, processed, total, validCount, invalidCount } = e.data;
+                
+                if (type === 'progress') {
+                    // 更新进度条
+                    progressBar.style.width = `${progress}%`;
+                    progressBar.textContent = `${progress}% (${processed}/${total})`;
+                    
+                    // 实时更新统计信息
+                    document.getElementById('pointCount').textContent = validCount;
+                    document.getElementById('invalidCount').textContent = invalidCount;
+                } else if (type === 'complete') {
+                    // 处理完成，绘制轨迹
+                    progressContainer.style.display = 'none';
+                    const { validPointsData, invalidPointsData } = e.data;
+                    
+                    // 显示错误信息（如果有无效数据）
+                    if (invalidPointsData.length > 0) {
+                        const errorInfo = document.getElementById('errorInfo');
+                        errorInfo.innerHTML = `<strong>数据质量警告：</strong>检测到 ${invalidPointsData.length} 个未定位数据点，已自动过滤`;
+                        errorInfo.style.display = 'block';
+                    }
+                    
+                    drawTrackOnMap(validPointsData, invalidPointsData);
+                    worker.terminate();
+                    worker = null;
+                }
+            };
+            
+            // 开始处理数据
+            worker.postMessage({ 
+                lines: lines,
+                chunkSize: Math.max(100, Math.floor(lines.length / 100)) // 动态分块大小
+            });
+        }
+        
+        // 在地图上绘制轨迹
+        function drawTrackOnMap(validPointsData, invalidPointsData = []) {
+            trackPoints = validPointsData.map(point => [point.convertedLat, point.convertedLng]);
+            
+            const coordinatesTableBody = document.getElementById('coordinatesBody');
+            coordinatesTableBody.innerHTML = '';
+            
+            // 更新统计信息
+            document.getElementById('pointCount').textContent = validPointsData.length;
+            document.getElementById('invalidCount').textContent = invalidPointsData.length;
+            
+            // 计算轨迹长度
+            let totalDistance = 0;
+            if (trackPoints.length > 1) {
+                totalDistance = calculateTotalDistance(trackPoints);
+            }
+            document.getElementById('distance').textContent = totalDistance.toFixed(2) + ' km';
+            
+            // 计算并显示记录时长
+            const duration = calculateDuration(validPointsData);
+            document.getElementById('duration').textContent = duration;
+            
+            // 显示表格（只显示前100个点，避免性能问题）
+            //const displayPoints = validPointsData.slice(0, 100);
+			// 显示表格（均匀抽取100个点显示）
+            let displayPoints = [];
+            if (validPointsData.length <= 100) {
+                // 少于100条时显示全部
+                displayPoints = validPointsData;
+            } else {
+                // 多于100条时均匀抽取100条
+                const totalPoints = validPointsData.length;
+                const step = totalPoints / 100;  // 计算步长
+                
+                for (let i = 0; i < 100; i++) {
+                    const index = Math.floor(i * step);
+                    // 确保索引不超出范围
+                    if (index < totalPoints) {
+                        displayPoints.push(validPointsData[index]);
+                    }
+                }
+                // 确保最后一条数据被包含（如果需要）
+                if (displayPoints.length < 100 && displayPoints[displayPoints.length - 1] !== validPointsData[totalPoints - 1]) {
+                    displayPoints.push(validPointsData[totalPoints - 1]);
+                }
+            }
+            displayPoints.forEach(point => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${point.time}</td>
+                    <td>${point.latitude.toFixed(6)}</td>
+                    <td>${point.longitude.toFixed(6)}</td>
+                    <td>${point.altitude.toFixed(1)} m</td>
+                    <td>${point.satelliteSystem}</td>
+                    <td style="color: green;">有效定位</td>
+                `;
+                coordinatesTableBody.appendChild(row);
+            });
+            
+            // 添加无效数据点信息
+            if (invalidPointsData.length > 0) {
+                const invalidSample = invalidPointsData.slice(0, 5);
+                invalidSample.forEach(point => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${point.time}</td>
+                        <td colspan="2" style="color: red; text-align: center;">-</td>
+                        <td>-</td>
+                        <td>-</td>
+                        <td style="color: red;">${point.reason}</td>
+                    `;
+                    coordinatesTableBody.appendChild(row);
+                });
+                
+                if (invalidPointsData.length > 5) {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td colspan="6" style="text-align: center; color: #666;">
+                            还有 ${invalidPointsData.length - 5} 个无效数据点未显示...
+                        </td>
+                    `;
+                    coordinatesTableBody.appendChild(row);
+                }
+            }
+            
+            // 显示表格
+            const tableContainer = document.getElementById('coordinatesTableContainer');
+            tableContainer.style.display = 
+                (validPointsData.length > 0 || invalidPointsData.length > 0) ? 'block' : 'none';
+            
+            // 自动滚动到表格
+			/*
+            if (tableContainer.style.display === 'block') {
+                setTimeout(() => {
+                    tableContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, 100);
+            }
+			*/
+            
+            // 绘制轨迹
+            if (trackPoints.length > 0) {
+                // 绘制轨迹线
+                trackLine = L.polyline(trackPoints, {
+                    color: '#3498db',
+                    weight: 4,
+                    opacity: 0.7
+                }).addTo(map);
+                
+                // 添加起点和终点标记
+                if (trackPoints.length > 1) {
+                    // 起点标记
+                    startMarker = L.marker(trackPoints[0], {
+                        icon: createCustomMarker('#e74c3c', '起点')
+                    }).addTo(map).bindPopup('轨迹起点');
+                    
+                    // 终点标记
+                    endMarker = L.marker(trackPoints[trackPoints.length - 1], {
+                        icon: createCustomMarker('#2ecc71', '终点')
+                    }).addTo(map).bindPopup('轨迹终点');
+                    
+                    // 调整视图到轨迹范围
+                    fitToBounds();
+                } else if (trackPoints.length === 1) {
+                    map.setView(trackPoints[0], 15);
+                }
+            }
+        }
+        
+        // 调整视图到轨迹范围
+        function fitToBounds() {
+            if (trackPoints.length > 0) {
+                const bounds = L.latLngBounds(trackPoints);
+                map.fitBounds(bounds, { padding: [20, 20],maxZoom: 18 });
+            }
+        }
+        
+        // 清除地图
+        function clearMap() {
+            if (trackLine) map.removeLayer(trackLine);
+            if (startMarker) map.removeLayer(startMarker);
+            if (endMarker) map.removeLayer(endMarker);
+            
+            trackPoints = [];
+            document.getElementById('pointCount').textContent = '0';
+            document.getElementById('distance').textContent = '0 km';
+            document.getElementById('duration').textContent = '0';
+            document.getElementById('invalidCount').textContent = '0';
+            
+            // 隐藏表格
+            const tableContainer = document.getElementById('coordinatesTableContainer');
+            if (tableContainer) {
+                tableContainer.style.display = 'none';
+            }
+            
+            document.getElementById('errorInfo').style.display = 'none';
+            
+            // 隐藏进度条
+            document.getElementById('progressContainer').style.display = 'none';
+            
+            // 终止Worker
+            if (worker) {
+                worker.terminate();
+                worker = null;
+            }
+        }
+        
+        // 全屏功能
+        function toggleFullscreen() {
+            isFullscreen = !isFullscreen;
+            
+            if (isFullscreen) {
+                document.body.classList.add('fullscreen');
+                document.getElementById('fullscreenBtn').textContent = '退出全屏';
+                // 全屏时隐藏表格
+                document.getElementById('coordinatesTableContainer').style.display = 'none';
+            } else {
+                document.body.classList.remove('fullscreen');
+                document.getElementById('fullscreenBtn').textContent = '全屏展示';
+                // 退出全屏时恢复表格显示（如果有数据）
+                if (trackPoints.length > 0) {
+                    document.getElementById('coordinatesTableContainer').style.display = 'block';
+                }
+            }
+            
+            // 重新调整地图大小
+            setTimeout(() => {
+                map.invalidateSize();
+                if (trackPoints.length > 0) {
+                    fitToBounds();
+                }
+            }, 300);
+        }
+        
+        // 加载示例数据（包含异常数据）
+        function loadSampleData() {
+            const sampleData = `$GPGGA,092204.999,3954.5589,N,11623.5084,E,1,08,1.2,44.5,M,,M,,*4F
+$GPGGA,092205.999,3954.5599,N,11623.5094,E,1,08,1.2,44.6,M,,M,,*4E
+$GPGGA,092206.999,3954.5609,N,11623.5104,E,1,08,1.2,44.7,M,,M,,*4D
+$GPGGA,092207.999,3954.5619,N,11623.5114,E,1,08,1.2,44.8,M,,M,,*4C
+$GPGGA,092208.999,3954.5629,N,11623.5124,E,1,08,1.2,44.9,M,,M,,*4B
+$GPGGA,092209.999,3954.5639,N,11623.5134,E,1,08,1.2,45.0,M,,M,,*4A
+$GPGGA,092210.999,3954.5649,N,11623.5144,E,1,08,1.2,45.1,M,,M,,*49
+$GPGGA,092211.999,3954.5659,N,11623.5154,E,1,08,1.2,45.2,M,,M,,*48
+$GPGGA,092212.999,3954.5669,N,11623.5164,E,1,08,1.2,45.3,M,,M,,*47
+$GPGGA,092213.999,3954.5679,N,11623.5174,E,1,08,1.2,45.4,M,,M,,*46
+$GPGGA,092214.999,3954.5689,N,11623.5184,E,1,08,1.2,45.5,M,,M,,*45
+$GPGGA,092215.999,3954.5699,N,11623.5194,E,1,08,1.2,45.6,M,,M,,*44
+$GPGGA,092216.999,3954.5709,N,11623.5204,E,1,08,1.2,45.7,M,,M,,*43
+$GPGGA,092217.999,3954.5719,N,11623.5214,E,1,08,1.2,45.8,M,,M,,*42
+$GPGGA,092218.999,3954.5729,N,11623.5224,E,1,08,1.2,45.9,M,,M,,*41
+$GPGGA,092219.999,3954.5739,N,11623.5234,E,1,08,1.2,46.0,M,,M,,*40`;
+            
+            document.getElementById('nmeaData').value = sampleData;
+            plotTrack();
+        }
+        
+        // 事件监听
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            // 显示文件大小信息
+            const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+            console.log(`文件大小: ${fileSizeMB} MB`);
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('nmeaData').value = e.target.result;
+                plotTrack();
+            };
+            reader.readAsText(file);
+        });
+        
+        document.getElementById('plotBtn').addEventListener('click', plotTrack);
+        document.getElementById('clearBtn').addEventListener('click', clearMap);
+        document.getElementById('sampleBtn').addEventListener('click', loadSampleData);
+        document.getElementById('fitBounds').addEventListener('click', fitToBounds);
+        document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreen);
+        
+        // 地图图层切换
+        document.getElementById('toggleSatellite').addEventListener('click', function() {
+            if (map.hasLayer(amapLayer)) {
+                map.removeLayer(amapLayer);
+                amapSatelliteLayer.addTo(map);
+            }
+        });
+        
+        document.getElementById('toggleStreet').addEventListener('click', function() {
+            if (map.hasLayer(amapSatelliteLayer)) {
+                map.removeLayer(amapSatelliteLayer);
+                amapLayer.addTo(map);
+            }
+        });
+        
+		/*
+        // 关闭表格按钮
+        document.getElementById('closeTableBtn').addEventListener('click', function() {
+            document.getElementById('coordinatesTableContainer').style.display = 'none';
+        });
+		*/
+        
+		        // 表格折叠功能
+        let isTableCollapsed = false;
+        
+        document.getElementById('toggleTableBtn').addEventListener('click', function() {
+            const tableWrapper = document.getElementById('tableWrapper');
+            const toggleIcon = document.getElementById('toggleIcon');
+            
+            isTableCollapsed = !isTableCollapsed;
+            
+            if (isTableCollapsed) {
+                tableWrapper.classList.add('collapsed');
+                toggleIcon.classList.add('collapsed');
+                toggleIcon.textContent = '▶';
+            } else {
+                tableWrapper.classList.remove('collapsed');
+                toggleIcon.classList.remove('collapsed');
+                toggleIcon.textContent = '▼';
+            }
+        });
+        
+				
+        // 初始加载示例
+        loadSampleData();
+    </script>
+</body>
+</html>
